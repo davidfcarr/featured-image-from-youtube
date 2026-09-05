@@ -10,9 +10,9 @@ Requires PHP: 5.6
 
 Requires at least: 5.0
 
-Tested up to: 6.8
+Tested up to: 7.1
 
-Stable tag: 1.6
+Stable tag: 1.7
 
 
 
@@ -84,11 +84,11 @@ You retain the option of adding a different featured image if the version from Y
 
 == Changelog ==
 
+= 1.7 =
 
+* Shows a count of YouTube preview images found, with a button the user can click to display the choices (rather than showing them right away). Makes for a less cluttered sidebar, while making the choices instantly available.
 
 = 1.5 =
-
-
 
 * Fixed error on post save
 

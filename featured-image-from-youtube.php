@@ -12,15 +12,11 @@ Author: David F. Carr
 
 Author URI: http://www.carrcommunications.com
 
-Version: 1.6
+Version: 1.7
 
 */
 
-
-
 include "blocks/plugin.php";
-
-
 
 function youtube_thumbnail_from_api($image, $post_id) {
 
@@ -64,7 +60,7 @@ class YThumb_Controller extends WP_REST_Controller {
 
           array(    
 
-            'methods'             => 'GET,POST',
+            'methods'             => WP_REST_Server::CREATABLE,
 
             'callback'            => array( $this, 'get_items' ),
 
@@ -88,9 +84,9 @@ class YThumb_Controller extends WP_REST_Controller {
 
     public function get_items($request) {
 
-    $image = $_POST['url'];
+  $image = esc_url_raw( $request->get_param( 'url' ) );
 
-    $post_id = $_POST['post_id'];
+  $post_id = absint( $request->get_param( 'post_id' ) );
 
     if(!$image || !$post_id)
 

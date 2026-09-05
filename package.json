@@ -1,0 +1,13 @@
+{
+  "name": "featured-image-from-youtube",
+  "version": "1.6.0",
+  "private": true,
+  "description": "Build tooling for Featured Image from YouTube plugin editor sidebar assets.",
+  "scripts": {
+    "build": "wp-scripts build blocks/src/blocks.js --output-path=blocks/dist",
+    "start": "wp-scripts start blocks/src/blocks.js --output-path=blocks/dist"
+  },
+  "devDependencies": {
+    "@wordpress/scripts": "^30.25.0"
+  }
+}

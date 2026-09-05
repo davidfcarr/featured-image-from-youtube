@@ -9,13 +9,11 @@
 import './editor.scss';
 import './style.scss';
 
-const { __ } = wp.i18n; // Import __() from wp.i18n
-const { subscribe } = wp.data;
-const { RadioControl } = wp.components;
+const { __, _n, sprintf } = wp.i18n;
+const { subscribe, select, dispatch, withSelect } = wp.data;
+const { Button, RadioControl } = wp.components;
+const { Component } = wp.element;
 const el = wp.element.createElement;
-const withState = wp.compose.withState;
-const withSelect = wp.data.withSelect;
-const withDispatch = wp.data.withDispatch;
 
 wp.hooks.addFilter(
     'editor.PostFeaturedImage',
@@ -44,14 +42,64 @@ function wrapPostFeaturedImage( OriginalComponent ) {
 
 let new_youtube_image_added = false;
 
+function getStatusId( url = '' ) {
+	return `ythumb-status-${url.replace( /[^a-zA-Z0-9_-]/g, '-' )}`;
+}
+
+function getYouTubeImageOptions( postcontent = '' ) {
+	const regexp = /(https:\/\/www.youtube.com\/watch\?v=|https:\/\/youtu.be\/)([a-zA-Z0-9_\-]+)/g;
+	const yarray = [ ...postcontent.matchAll( regexp ) ];
+	const imageoptions = [];
+	const imgchoices = [];
+
+	for ( let i = 0; i < yarray.length; i++ ) {
+		const videoId = yarray[ i ][ 2 ];
+		const variants = [
+			{ path: 'maxresdefault.jpg', label: __( 'Max Resolution' ) },
+			{ path: 'mqdefault.jpg', label: __( 'Medium Quality' ) },
+			{ path: 'default.jpg', label: __( 'Default' ) },
+			{ path: '0.jpg', label: __( 'Alt version' ) },
+			{ path: '1.jpg', label: __( 'Alt version' ) },
+			{ path: '2.jpg', label: __( 'Alt version' ) },
+			{ path: '3.jpg', label: __( 'Alt version' ) },
+		];
+
+		variants.forEach( ( variant ) => {
+			const url = `https://img.youtube.com/vi/${videoId}/${variant.path}`;
+			if ( ! imgchoices.includes( url ) ) {
+				imageoptions.push( {
+					label: (
+						<div>
+							<span id={ getStatusId( url ) }>{ variant.label }</span>
+							<p><img src={ url } alt={ variant.label } /></p>
+						</div>
+					),
+					value: url,
+				} );
+				imgchoices.push( url );
+			}
+		} );
+	}
+
+	return imageoptions;
+}
+
 function setYouTubeFeatured( url = '') {
-var id = url.replace('/','');
-document.getElementById(id).innerHTML = 'Fetching: '+url;
+if ( ! url ) {
+	return;
+}
+
+const id = getStatusId( url );
+const statusEl = document.getElementById( id );
+if ( statusEl ) {
+	statusEl.textContent = `Fetching: ${url}`;
+}
+
 const myHeaders = new Headers();
 myHeaders.append('X-WP-Nonce', ythumb.pizza);
 const formData = new FormData();
 formData.append('url',url);
-formData.append('post_id',wp.data.select("core/editor").getCurrentPostId());
+formData.append('post_id',select("core/editor").getCurrentPostId());
 const myRequest = new Request(ythumb.action, {
   method: 'POST',
   headers: myHeaders,
@@ -60,94 +108,86 @@ const myRequest = new Request(ythumb.action, {
 
 fetch(myRequest)
   .then(response => {
-
+	if ( ! response.ok ) {
+		throw new Error( `Request failed: ${response.status}` );
+	}
 	return response.json()
 
   })
   .then(data => {
 	var el = document.querySelector("button.components-button.editor-post-featured-image__preview img.components-responsive-wrapper__content");
-	if(data.status.indexOf('added')) {
-		document.getElementById(id).innerHTML = data.status;
+	if ( statusEl ) {
+		statusEl.textContent = data.status;
+	}
+	if(data.status && data.status.indexOf('added') !== -1) {
 		if(el)
 			el.setAttribute('src',url);
-		else {
-			el.remove();
-		}
 		new_youtube_image_added = true;
+	}
+  })
+  .catch( () => {
+	if ( statusEl ) {
+		statusEl.textContent = __( 'Could not set featured image. Please try again.' );
 	}
   });
 }
 
-class YouTubeCustom extends React.Component {
+class YouTubeCustomBase extends Component {
+
+    constructor( props ) {
+        super( props );
+        this.state = {
+            showImages: false,
+        };
+    }
+
+    toggleImages = () => {
+        this.setState( ( previousState ) => ( {
+            showImages: ! previousState.showImages,
+        } ) );
+    }
 
     render() {
-		var postcontent = wp.data.select("core/editor").getEditedPostContent();
-		const regexp = /(https:\/\/www.youtube.com\/watch\?v=|https:\/\/youtu.be\/)([a-zA-Z0-9_\-]+)/g;
-		const yarray = [...postcontent.matchAll(regexp)];
-		const linkcount = yarray.length;
-		var url = '';
-		var imgchoices = [];
-		var maxreschoices = [];
-		var mqchoices = [];
-		var altchoices = [];
-		var imageoptions = [];
-		for(var i = 0; i < linkcount; i++)
-		{
-			url = 'http://img.youtube.com/vi/'+yarray[i][2]+'/maxresdefault.jpg';
-			if(!imgchoices.includes(url)) {
-				imageoptions.push ({label: (<div><span id={url.replace('/','')}>Max Resolution</span><p><img src={url} /></p></div>), value: url});
-				imgchoices.push(url);
-			}
-			url = 'http://img.youtube.com/vi/'+yarray[i][2]+'/mqdefault.jpg';
-			if(!imgchoices.includes(url)) {
-				imageoptions.push ({label: (<div><span id={url.replace('/','')}>Medium Quality</span><p><img src={url} /></p></div>), value: url});
-				imgchoices.push(url);
-			}
-			url = 'http://img.youtube.com/vi/'+yarray[i][2]+'/default.jpg';
-			if(!imgchoices.includes(url)) {
-				imageoptions.push ({label: (<div><span id={url.replace('/','')}>Default</span><p><img src={url} /></p></div>), value: url});
-				imgchoices.push(url);
-			}
-			url = 'http://img.youtube.com/vi/'+yarray[i][2]+'/0.jpg';
-			if(!imgchoices.includes(url)) {
-				imageoptions.push ({label: (<div><span id={url.replace('/','')}>Alt version</span><p><img src={url} /></p></div>), value: url});
-				imgchoices.push(url);
-			}
-			url = 'http://img.youtube.com/vi/'+yarray[i][2]+'/1.jpg';
-			if(!imgchoices.includes(url)) {
-				imageoptions.push ({label: (<div><span id={url.replace('/','')}>Alt version</span><p><img src={url} /></p></div>), value: url});
-				imgchoices.push(url);
-			}
-			url = 'http://img.youtube.com/vi/'+yarray[i][2]+'/2.jpg';
-			if(!imgchoices.includes(url)) {
-				imageoptions.push ({label: (<div><span id={url.replace('/','')}>Alt version</span><p><img src={url} /></p></div>), value: url});
-				imgchoices.push(url);
-			}
-			url = 'http://img.youtube.com/vi/'+yarray[i][2]+'/3.jpg';
-			if(!imgchoices.includes(url)) {
-				imageoptions.push ({label: (<div><span id={url.replace('/','')}>Alt version</span><p><img src={url} /></p></div>), value: url});
-				imgchoices.push(url);
-			}
-		}
-			var option = '';
+		const imageoptions = getYouTubeImageOptions( this.props.postcontent );
+		const imageCount = imageoptions.length;
+		var option = '';
 
-			return (
-            (linkcount > 0) && <div id="youtube-preview-plugin">
-				<h3>YouTube preview images</h3>
-				<RadioControl options={imageoptions} selected={option} onChange={ (option) => setYouTubeFeatured(option) } />
+		if ( imageCount < 1 ) {
+			return null;
+		}
+
+		return (
+            <div id="youtube-preview-plugin">
+				<h3>{ __( 'YouTube preview images' ) }</h3>
+				<p>
+					{ sprintf(
+						_n( '%d YouTube image found', '%d YouTube images found that you can use as your featured image', imageCount ),
+						imageCount
+					) }
+				</p>
+				<Button isSecondary onClick={ this.toggleImages }>
+					{ this.state.showImages ? __( 'Hide images' ) : __( 'Show images' ) }
+				</Button>
+				{ this.state.showImages && (
+					<RadioControl options={imageoptions} selected={option} onChange={ (option) => setYouTubeFeatured(option) } />
+				) }
 			</div>
-        )
+        );
     }
 }
 
-		let wasSavingPost = wp.data.select( 'core/editor' ).isSavingPost();
-		let wasAutosavingPost = wp.data.select( 'core/editor' ).isAutosavingPost();
-		let wasPreviewingPost = wp.data.select( 'core/editor' ).isPreviewingPost();
+const YouTubeCustom = withSelect( ( selector ) => ( {
+    postcontent: selector( 'core/editor' ).getEditedPostContent() || '',
+} ) )( YouTubeCustomBase );
+
+		let wasSavingPost = select( 'core/editor' ).isSavingPost();
+		let wasAutosavingPost = select( 'core/editor' ).isAutosavingPost();
+		let wasPreviewingPost = select( 'core/editor' ).isPreviewingPost();
 		// determine whether to show notice
 		subscribe( () => {
-			const isSavingPost = wp.data.select( 'core/editor' ).isSavingPost();
-			const isAutosavingPost = wp.data.select( 'core/editor' ).isAutosavingPost();
-			const isPreviewingPost = wp.data.select( 'core/editor' ).isPreviewingPost();
+			const isSavingPost = select( 'core/editor' ).isSavingPost();
+			const isAutosavingPost = select( 'core/editor' ).isAutosavingPost();
+			const isPreviewingPost = select( 'core/editor' ).isPreviewingPost();
 			
 			// Save metaboxes on save completion, except for autosaves that are not a post preview.
 			const shouldTriggerTemplateNotice = (
@@ -161,12 +201,12 @@ class YouTubeCustom extends React.Component {
 			wasPreviewingPost = isPreviewingPost;
 	
 			if ( shouldTriggerTemplateNotice && !new_youtube_image_added ) {
-				var postcontent = wp.data.select("core/editor").getEditedPostContent();
+				var postcontent = select("core/editor").getEditedPostContent();
 				const regexp = /(https:\/\/www.youtube.com\/watch\?v=|https:\/\/youtu.be\/)([a-zA-Z0-9_\-]+)/g;
 				const yarray = [...postcontent.matchAll(regexp)];
 				if(yarray.length > 0)
 				{
-					wp.data.dispatch('core/notices').createNotice(
+					dispatch('core/notices').createNotice(
 						'info', // Can be one of: success, info, warning, error.
 						__('See Featured Image panel of sidebar if you want to add the YouTube preview image'), // Text string to display.
 						{
